@@ -30,7 +30,7 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=_cors_origins,
     allow_credentials=True,
-    allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allow_headers=["Content-Type"],
 )
 
@@ -52,6 +52,17 @@ class UpdateUserStatusRequest(BaseModel):
 
 class ResetPasswordRequest(BaseModel):
     password: str = Field(min_length=12, max_length=256)
+
+class LibraryTrack(BaseModel):
+    id: str = Field(min_length=1, max_length=64)
+    title: str = Field(min_length=1, max_length=300)
+    url: str = Field(default="", max_length=500)
+    duration: float | None = None
+    embeddable: bool | None = None
+
+class LibraryPayload(BaseModel):
+    items: list[LibraryTrack] = Field(default_factory=list, max_length=2000)
+    sources: list[str] = Field(default_factory=list, max_length=200)
 
 def _client_ip(request: Request) -> str:
     if os.environ.get("NEXERA_TRUST_PROXY", "false").lower() in {"1", "true", "yes"}:
@@ -107,6 +118,18 @@ def logout(request: Request, response: Response):
 @app.get("/api/auth/me")
 def current_user(user: dict = Depends(authenticated_user)):
     return {"user": user}
+
+@app.get("/api/library")
+def get_library(user: dict = Depends(authenticated_user)):
+    return auth.get_user_library(user["id"])
+
+@app.put("/api/library")
+def save_library(payload: LibraryPayload, user: dict = Depends(authenticated_user)):
+    return auth.save_user_library(
+        user["id"],
+        [item.model_dump() for item in payload.items],
+        payload.sources,
+    )
 
 @app.get("/api/admin/users")
 def users(_: dict = Depends(administrator)):

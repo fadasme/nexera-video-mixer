@@ -4,9 +4,33 @@
 .external-display>header>span{font-size:10px;letter-spacing:1.5px;color:#a8b5c4}
 .external-display>header button{font-size:10px}
 .external-stage{position:relative;isolation:isolate;flex:1;min-height:0;overflow:hidden;background:#000}
-.output-deck{position:absolute;inset:0;background:#000;opacity:1}
-.output-deck.is-active{opacity:1;z-index:2;pointer-events:auto}
-.output-deck.is-hidden{opacity:0;z-index:0;pointer-events:none}
+.external-stage-fx{position:absolute;inset:0;transition:filter .25s ease,transform .25s ease}
+.external-stage-fx.fx-neon{filter:saturate(1.9) contrast(1.22) brightness(1.06) hue-rotate(-8deg)}
+.external-stage-fx.fx-bw{filter:grayscale(1) contrast(1.25)}
+.external-stage-fx.fx-retro{filter:sepia(.72) contrast(1.15) saturate(1.35) brightness(.95)}
+.external-stage-fx.fx-mirror{transform:scaleX(-1)}
+.output-strobe-overlay{position:absolute;inset:0;background:#fff;pointer-events:none;z-index:6;mix-blend-mode:overlay;animation:vj-strobe .18s steps(2,end) infinite}
+@keyframes vj-strobe{0%{opacity:0}50%{opacity:.55}100%{opacity:0}}
+.output-vj-logo{position:absolute;z-index:7;max-width:min(18vw,220px);max-height:min(14vh,120px);object-fit:contain;pointer-events:none;filter:drop-shadow(0 4px 14px #000b);opacity:.92}
+.output-vj-logo.pos-tr{top:20px;right:24px}
+.output-vj-logo.pos-tl{top:20px;left:24px}
+.output-vj-logo.pos-br{bottom:54px;right:24px}
+.output-vj-logo.pos-bl{bottom:54px;left:24px}
+.output-vj-banner{
+  position:absolute;left:50%;bottom:64px;transform:translateX(-50%);z-index:8;
+  max-width:min(88vw,960px);padding:14px 28px;border-radius:12px;
+  background:linear-gradient(135deg,#0c1624e8,#12293de8);
+  border:1px solid #35c5e0aa;box-shadow:0 14px 40px #000c,0 0 28px #28c7fa44;
+  color:#f5fbff;font-size:clamp(18px,2.6vw,34px);font-weight:800;letter-spacing:.03em;
+  text-align:center;backdrop-filter:blur(10px);pointer-events:none;
+  animation:vj-banner-in .28s ease-out both;
+}
+@keyframes vj-banner-in{from{opacity:0;transform:translate(-50%,16px)}to{opacity:1;transform:translate(-50%,0)}}
+.output-deck{position:absolute;inset:0;background:#000;opacity:1;transition:opacity .12s linear}
+.output-deck.is-active{pointer-events:auto}
+.output-deck.is-hidden{pointer-events:none}
+.output-blackout{position:absolute;inset:0;background:#000;opacity:0;pointer-events:none;z-index:10;transition:opacity .28s ease}
+.output-blackout.is-on{opacity:1;pointer-events:auto}
 .output-deck.is-transitioning{animation:program-cut-in .32s ease-out both}
 @keyframes program-cut-in{0%{opacity:0;filter:brightness(.35)}55%{opacity:.72;filter:brightness(.8)}100%{opacity:1;filter:brightness(1)}}
 .output-deck video,.render-output{width:100%;height:100%;object-fit:contain;background:#000}

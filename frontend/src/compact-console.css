@@ -297,10 +297,11 @@ main>header .external-output-button:hover{background:linear-gradient(180deg,#1e9
 .manual-mixer .manual-deck .deck-sliders-grid{
   display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;padding:0;
 }
+.manual-mixer .manual-deck .deck-sliders-grid>*{grid-column:auto!important;grid-row:auto!important;min-width:0}
 .manual-mixer .manual-deck .deck-volume-control,
 .manual-mixer .manual-deck .deck-pitch-control{
   display:grid;grid-template-columns:minmax(0,1fr);gap:4px;align-content:center;
-  background:var(--bg-inset);border:1px solid var(--border-subtle);border-radius:8px;padding:7px 10px;
+  background:var(--bg-inset);border:1px solid var(--border-subtle);border-radius:8px;padding:6px 9px;
 }
 .deck-pitch-control>span{display:flex;justify-content:space-between;align-items:center;gap:6px;font-size:10px;color:#93a7bd;letter-spacing:.05em}
 .deck-pitch-control strong{font-size:10px;font-weight:800;color:var(--deck-color)}
@@ -320,6 +321,27 @@ main>header .external-output-button:hover{background:linear-gradient(180deg,#1e9
 .xfade-actions button{padding:6px 4px!important;font-size:10px!important}
 .xfade-actions button:first-child{border-color:#1f7a9e!important;color:var(--accent-a)!important}
 .xfade-actions button:last-child{border-color:#9e3340!important;color:#ff8490!important}
+
+.manual-mixer .manual-deck [role=alert],.manual-mixer .manual-deck .deck-alert{
+  display:flex;flex-direction:column;gap:7px;padding:8px 10px;border-radius:7px;
+  background:#2a1216;border:1px solid #7d323b;color:#ffadb5;font-size:11px;line-height:1.4;
+}
+.manual-mixer .manual-deck .deck-alert p{margin:0}
+.deck-alert-actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.deck-alert-actions button{
+  padding:5px 10px;border-radius:6px;border:1px solid #35475e;background:#162231;
+  color:#e4f0fc;font-size:11px;font-weight:700;
+}
+.deck-alert-actions .btn-server-fallback{
+  background:linear-gradient(180deg,#1aa1bc,#127387);border-color:#44d2ec;color:#fff;
+}
+.deck-alert-actions .btn-server-fallback:hover{filter:brightness(1.1)}
+.manual-mixer .manual-deck [role=alert] a{color:#7de3ff;font-weight:700;font-size:11px}
+.manual-mixer .manual-deck [role=status]{
+  padding:7px 10px;border-radius:6px;background:#0e2433;border:1px solid #246885;
+  color:#9be8ff;font-size:11px;font-weight:600;
+}
+.browser .track .no-embed-tag{font-style:normal;color:#ffb52e;font-weight:700}
 
 @media(max-width:600px){
  .manual-mixer .manual-deck .deck-pads,.manual-mixer .manual-deck .deck-sliders-grid{grid-template-columns:1fr}
@@ -443,6 +465,96 @@ main>header .external-output-button:hover{background:linear-gradient(180deg,#1e9
 .xfade-scale i{display:block;width:1px;height:6px;background:#324359}
 .xfade-scale i.center{height:10px;width:2px;background:#8fa6bf}
 @media(prefers-reduced-motion:reduce){.deck-disc.is-spinning,.badge-ending,.led-meter.is-live .led-seg{animation:none}}
+
+/* ==========================================================================
+   PRO AUDIO EQ / FILTER, TAP BPM, SHOW CONTROLS & PLAYED HISTORY
+   ========================================================================== */
+.lcd-right{display:flex;align-items:center;gap:5px}
+.lcd-tap,.lcd-eq-btn{
+  padding:2px 7px;border-radius:4px;border:1px solid #29384d;background:#111a26;
+  color:#9bb1c7;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;
+  font-size:10px;font-weight:700;letter-spacing:.04em;cursor:pointer;
+}
+.lcd-tap:hover,.lcd-eq-btn:hover{border-color:var(--deck-color);color:#fff}
+.lcd-tap.has-bpm{border-color:#267e9e;color:#8ae6ff;background:#0e2533}
+.lcd-eq-btn.active,.lcd-eq-btn.is-mod{border-color:var(--deck-color);color:#fff;background:color-mix(in srgb,var(--deck-color) 24%,#0e1622)}
+
+.manual-mixer .manual-deck .deck-eq-panel{
+  order:4;padding:8px 10px;border-radius:8px;background:#060a10;
+  border:1px solid #243347;display:flex;flex-direction:column;gap:6px;
+}
+.eq-head{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:9px;font-weight:800;letter-spacing:.07em;color:#8399b0}
+.eq-head button{padding:2px 7px;border-radius:4px;border:1px solid #2f4056;background:#141e2c;color:#cfe0f0;font-size:9px;font-weight:700}
+.eq-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 10px}
+.eq-grid label{display:flex;flex-direction:column;gap:2px;font-size:9px;font-weight:700;color:#93a8be;letter-spacing:.05em}
+.eq-grid label>span{display:flex;justify-content:space-between;align-items:center}
+.eq-grid output{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--deck-color);font-size:10px}
+
+.onair-pill.is-blackout{background:#090b0f;border-color:#ff4b5c;color:#ff8490;box-shadow:0 0 12px #ff4b5c55}
+.show-block{gap:7px!important}
+.show-mode-row{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;width:100%}
+.show-mode-row button{padding:5px 2px!important;font-size:9px!important;border-radius:5px;border:1px solid #2b3a4e;background:#121b27;color:#9bb0c6}
+.show-mode-row button.active{background:#157f97!important;border-color:#3bd0eb!important;color:#fff!important}
+.show-toggles{display:flex;flex-direction:column;gap:5px;width:100%}
+.show-toggles button{padding:6px 8px!important;font-size:10px!important;letter-spacing:.05em}
+.show-toggles button.is-autodj{background:#123828!important;border-color:#2ee68b!important;color:#a8ffcf!important;box-shadow:0 0 10px #2ee68b33}
+.show-toggles button.is-blackout-btn{background:#52131c!important;border-color:#ff4b5c!important;color:#ffd0d6!important;box-shadow:0 0 12px #ff4b5c55}
+.show-toggles button.is-title-on{border-color:#2688a6!important;color:#9de8ff!important}
+.shortcuts-hint{font-size:9px;color:#6f849c;line-height:1.35;text-align:center}
+
+.browser .track.is-played-track{opacity:.72}
+.browser .track .played-tag{font-style:normal;color:#4ce09a;font-weight:700}
+
+/* ==========================================================================
+   VJ STUDIO BAR (External Display FX, Live Banner & Logo Overlay)
+   ========================================================================== */
+.show-toggles button.is-vj-active{background:#241942!important;border-color:#9e6bff!important;color:#e4d4ff!important;box-shadow:0 0 12px #9e6bff44}
+.vj-studio{
+  display:grid;grid-template-columns:minmax(220px,1.15fr) minmax(260px,1.35fr) minmax(210px,1fr);
+  gap:12px;margin:0 14px 10px;padding:12px 14px;border-radius:10px;
+  background:linear-gradient(180deg,#13192a,#0b1019);
+  border:1px solid #352b54;box-shadow:0 10px 28px #0007,inset 0 1px 0 #ffffff0d;
+}
+.vj-zone{display:flex;flex-direction:column;gap:7px;min-width:0}
+.vj-label{font-size:9px;font-weight:800;letter-spacing:.1em;color:#b49ce8}
+.vj-fx-pills{display:flex;flex-wrap:wrap;gap:5px}
+.vj-fx-pills button{
+  padding:6px 10px;border-radius:6px;border:1px solid #2d3850;background:#131b29;
+  color:#bfd0e3;font-size:11px;font-weight:700;transition:all .12s ease;
+}
+.vj-fx-pills button:hover{border-color:#8d5ef0;color:#fff}
+.vj-fx-pills button.active{
+  background:linear-gradient(180deg,#7a4be0,#542ea8);border-color:#b18cff;color:#fff;
+  box-shadow:0 0 12px #8d5ef055;
+}
+.vj-banner-row{display:flex;gap:6px;align-items:center}
+.vj-banner-row input{
+  flex:1;min-width:0;padding:7px 10px;border-radius:6px;border:1px solid #2e3d54;
+  background:#070b11;color:#eef5fc;font-size:12px;
+}
+.vj-banner-row input:focus{outline:none;border-color:#28c7fa;box-shadow:0 0 0 2px #28c7fa33}
+.vj-banner-row button{
+  flex:0 0 auto;padding:7px 12px;border-radius:6px;border:1px solid #2c6d85;
+  background:#122e3d;color:#bcefff;font-size:11px;font-weight:700;white-space:nowrap;
+}
+.vj-banner-row button.is-live{
+  background:linear-gradient(180deg,#1db2cc,#127a8f);border-color:#4ae0fb;color:#fff;
+  box-shadow:0 0 12px #28c7fa55;
+}
+.vj-logo-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.vj-logo-upload{
+  position:relative;display:inline-flex;align-items:center;padding:7px 12px;border-radius:6px;
+  border:1px dashed #4a3f70;background:#131829;color:#d6c9f5;font-size:11px;font-weight:700;cursor:pointer;
+}
+.vj-logo-upload:hover{border-style:solid;border-color:#9e6bff;color:#fff;background:#1d1a38}
+.vj-logo-upload input{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden}
+.vj-pos-group{display:flex;gap:3px}
+.vj-pos-group button{
+  padding:6px 8px;border-radius:5px;border:1px solid #2e3b52;background:#121a27;color:#b8c8db;font-size:11px;font-weight:700;
+}
+.vj-pos-group button.active{background:#6639c7;border-color:#a57eff;color:#fff}
+.vj-logo-remove{padding:6px 9px;border-radius:5px;border:1px solid #7a333c;background:#261317;color:#ff9ea6;font-size:11px;font-weight:700}
+@media(max-width:980px){.vj-studio{grid-template-columns:1fr;margin:0 8px 8px}}
 
 /* Styled Local File Picker (replaces raw native input) */
 .manual-mixer .manual-deck .file-picker{

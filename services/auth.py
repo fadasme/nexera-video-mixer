@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import json
 import os
 import re
 import secrets
@@ -68,6 +69,11 @@ def init_db() -> None:
                 attempted_at INTEGER NOT NULL
             );
             CREATE INDEX IF NOT EXISTS login_failures_time ON login_failures(ip, attempted_at);
+            CREATE TABLE IF NOT EXISTS user_libraries (
+                user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+                payload TEXT NOT NULL,
+                updated_at INTEGER NOT NULL
+            );
         """)
     try:
         path.chmod(0o600)
@@ -278,3 +284,45 @@ def delete_user(user_id: int) -> None:
         if row["role"] == "admin" and row["active"]:
             _ensure_other_active_admin(db, user_id)
         db.execute("DELETE FROM users WHERE id = ?", (user_id,))
+
+
+def get_user_library(user_id: int) -> dict:
+    init_db()
+    with _db() as db:
+        row = db.execute("SELECT payload FROM user_libraries WHERE user_id = ?", (user_id,)).fetchone()
+    if not row:
+        return {"items": [], "sources": []}
+    try:
+        data = json.loads(row["payload"])
+        return {
+            "items": data.get("items", []) if isinstance(data.get("items"), list) else [],
+            "sources": data.get("sources", []) if isinstance(data.get("sources"), list) else [],
+        }
+    except ValueError:
+        return {"items": [], "sources": []}
+
+
+def save_user_library(user_id: int, items: list[dict], sources: list[str]) -> dict:
+    init_db()
+    clean_items = [
+        {
+            "id": str(item.get("id", ""))[:64],
+            "title": str(item.get("title", ""))[:300],
+            "url": str(item.get("url", ""))[:500],
+            "duration": item.get("duration") if isinstance(item.get("duration"), (int, float)) else None,
+            **({"embeddable": bool(item["embeddable"])} if isinstance(item.get("embeddable"), bool) else {}),
+        }
+        for item in items[:2000]
+        if isinstance(item, dict) and item.get("id")
+    ]
+    clean_sources = [str(src)[:500] for src in sources[:200] if isinstance(src, str) and src.strip()]
+    payload = {"items": clean_items, "sources": clean_sources}
+    with _db() as db:
+        db.execute(
+            """
+            INSERT INTO user_libraries(user_id, payload, updated_at) VALUES (?, ?, ?)
+            ON CONFLICT(user_id) DO UPDATE SET payload = excluded.payload, updated_at = excluded.updated_at
+            """,
+            (user_id, json.dumps(payload, ensure_ascii=False), int(time.time())),
+        )
+    return payload

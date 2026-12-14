@@ -58,6 +58,7 @@ def test_protected_api_routes_require_a_session():
         "/api/decks/{video_id}", "/api/decks/{video_id}/audio", "/api/renders",
         "/api/renders/{job_id}", "/api/renders/{job_id}/video", "/api/youtube/playlist",
         "/api/admin/users", "/api/admin/users/{user_id}", "/api/admin/users/{user_id}/password",
+        "/api/library",
     }
     for route in api.app.routes:
         if getattr(route, "path", None) in protected_paths and hasattr(route, "dependant"):
@@ -139,3 +140,19 @@ def test_admin_can_change_role_reset_password_and_delete_user(tmp_path, monkeypa
 
     api.delete_user(created["id"], admin)
     assert [u["username"] for u in api.users(admin)["users"]] == ["admin"]
+
+
+def test_user_library_is_persisted_and_isolated(tmp_path, monkeypatch):
+    monkeypatch.setenv("NEXERA_AUTH_DB", str(tmp_path / "auth.sqlite3"))
+    u1 = auth.create_user("dj.one", "first-long-password", "user")
+    u2 = auth.create_user("dj.two", "second-long-password", "user")
+
+    assert api.get_library(u1) == {"items": [], "sources": []}
+    payload = api.LibraryPayload(
+        items=[api.LibraryTrack(id="abcDEF12345", title="House Set", url="https://www.youtube.com/watch?v=abcDEF12345", duration=320)],
+        sources=["https://www.youtube.com/playlist?list=PL123"],
+    )
+    saved = api.save_library(payload, u1)
+    assert len(saved["items"]) == 1
+    assert api.get_library(u1)["items"][0]["title"] == "House Set"
+    assert api.get_library(u2) == {"items": [], "sources": []}

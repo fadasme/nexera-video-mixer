@@ -170,11 +170,30 @@ function MixerApp({authUser,onLogout}){
  const [adminMode,setAdminMode]=useState(false);
  const [playlistOpen,setPlaylistOpen]=useState(false);
  const [items,I]=useState(savedLibrary.items),[sources,SetSources]=useState(savedLibrary.sources),[chosen,C]=useState([]),[query,Q]=useState('');
+ const [librarySynced,setLibrarySynced]=useState(false);
+ const [playedIds,setPlayedIds]=useState(()=>new Set());
  const [status,S]=useState('Carga una playlist'),[busy,B]=useState(false),[job,J]=useState(null),[duration,D]=useState(60),[aspect,A]=useState('16:9');
  const [outputChannel]=useState(()=>typeof BroadcastChannel==='undefined'?null:new BroadcastChannel('nexera-video-output'));
  useEffect(()=>{
+   let cancelled=false;
+   api('/library').then(remote=>{
+     if(cancelled)return;
+     if(Array.isArray(remote.items)&&remote.items.length>0){
+       I(remote.items);
+       SetSources(Array.isArray(remote.sources)?remote.sources:[]);
+     }else if(savedLibrary.items.length>0){
+       api('/library',{items:savedLibrary.items,sources:savedLibrary.sources},'PUT').catch(()=>{});
+     }
+     setLibrarySynced(true);
+   }).catch(()=>{if(!cancelled)setLibrarySynced(true)});
+   return()=>{cancelled=true};
+ },[authUser.id]);
+ useEffect(()=>{
    try{localStorage.setItem(`${LIBRARY_STORAGE_KEY}:${authUser.id}`,JSON.stringify({items,sources}))}catch{}
- },[items,sources,authUser.id]);
+   if(!librarySynced)return;
+   const timer=setTimeout(()=>{api('/library',{items,sources},'PUT').catch(()=>{})},600);
+   return()=>clearTimeout(timer);
+ },[items,sources,authUser.id,librarySynced]);
  useEffect(()=>()=>outputChannel?.close(),[outputChannel]);
  useEffect(()=>{
    if(!outputChannel)return;
@@ -204,19 +223,21 @@ function MixerApp({authUser,onLogout}){
    finally{B(false)}
  }
  async function generate(){B(true);try{const j=await api('/renders',{ids:chosen.map(x=>x.id),duration:Number(duration),aspect});J(j);S(j.message)}catch(e){S(e.message);B(false)}}
- function addToDeck(deck,track){const setQueue=deck==='A'?setQueueA:setQueueB;const current=deck==='A'?deckA:deckB;const youtubeTrack={...track,provider:'youtube'};if(!current){(deck==='A'?setDeckA:setDeckB)(youtubeTrack);return}setQueue(q=>!q.some(item=>item.id===track.id)?[...q,youtubeTrack]:q)}
+ function markPlayed(id){if(!id)return;setPlayedIds(prev=>prev.has(id)?prev:new Set([...prev,id]))}
+ function addToDeck(deck,track){const setQueue=deck==='A'?setQueueA:setQueueB;const current=deck==='A'?deckA:deckB;const youtubeTrack={...track,provider:'youtube'};if(!current){(deck==='A'?setDeckA:setDeckB)(youtubeTrack);markPlayed(track.id);return}setQueue(q=>!q.some(item=>item.id===track.id)?[...q,youtubeTrack]:q)}
  function advanceDeck(deck,index=0){
    const queue=deck==='A'?queueA:queueB;
    const next=queue[index];if(!next)return;
    (deck==='A'?setDeckA:setDeckB)({...next,autoplay:true});
+   markPlayed(next.id);
    (deck==='A'?setQueueA:setQueueB)(q=>q.filter(item=>item.id!==next.id));
  }
  function move(i,n){const a=[...chosen];[a[i],a[i+n]]=[a[i+n],a[i]];C(a)}
  function openOutput(){const target=new URL(window.location.href);target.searchParams.set('output','1');const popup=window.open(target,'nexera-external-output','popup,width=1280,height=800');if(!popup)S(`El navegador bloqueó la ventana. Permite ventanas emergentes para ${window.location.host}.`);else popup.focus()}
- const library=<aside className="browser"><div className="section-title library-toolbar"><strong>BIBLIOTECA</strong><span>{items.length} pistas · {sources.length} listas</span>{items.length>0&&<button aria-expanded={playlistOpen} aria-controls="playlist-form" onClick={()=>setPlaylistOpen(v=>!v)}>{playlistOpen?'Cerrar':'＋ Agregar playlist'}</button>}</div>
- {(playlistOpen||!items.length)&&<form id="playlist-form" className="playlist-form" onSubmit={e=>{e.preventDefault();load()}}><input aria-label="Enlace de playlist de YouTube" placeholder="Enlace de playlist pública u oculta…" value={url} onChange={e=>U(e.target.value)}/><button disabled={busy} type="submit">{busy?'Cargando…':'Cargar'}</button>{items.length>0&&<button type="button" disabled={busy} onClick={()=>{I([]);SetSources([]);C([]);S('Biblioteca vaciada. Pega otra playlist para comenzar.')}}>Vaciar biblioteca</button>}</form>}
+ const library=<aside className="browser"><div className="section-title library-toolbar"><strong>BIBLIOTECA</strong><span>{items.length} pistas · {sources.length} listas{playedIds.size>0?` · ${playedIds.size} tocadas`:''}</span>{playedIds.size>0&&<button type="button" onClick={()=>setPlayedIds(new Set())}>Limpiar historial</button>}{items.length>0&&<button aria-expanded={playlistOpen} aria-controls="playlist-form" onClick={()=>setPlaylistOpen(v=>!v)}>{playlistOpen?'Cerrar':'＋ Agregar playlist'}</button>}</div>
+ {(playlistOpen||!items.length)&&<form id="playlist-form" className="playlist-form" onSubmit={e=>{e.preventDefault();load()}}><input aria-label="Enlace de playlist de YouTube" placeholder="Enlace de playlist pública u oculta…" value={url} onChange={e=>U(e.target.value)}/><button disabled={busy} type="submit">{busy?'Cargando…':'Cargar'}</button>{items.length>0&&<button type="button" disabled={busy} onClick={()=>{I([]);SetSources([]);C([]);setPlayedIds(new Set());S('Biblioteca vaciada. Pega otra playlist para comenzar.')}}>Vaciar biblioteca</button>}</form>}
  <input aria-label="Buscar canciones" placeholder="Buscar canciones…" value={query} onChange={e=>Q(e.target.value)}/>
- {items.filter(x=>x.title.toLowerCase().includes(query.toLowerCase())).map((x,i)=><div className="track" key={x.id+i}><span>{x.title}<small>{formatDuration(x.duration)}</small></span>{mode==='manual'?<><button onClick={()=>addToDeck('A',{...x})}>{deckA?'Cola A':'Cargar A'}</button><button onClick={()=>addToDeck('B',{...x})}>{deckB?'Cola B':'Cargar B'}</button></>:<button title={chosen.length>=25?'Máximo 25 canciones por mezcla':'Añadir a la mezcla'} disabled={busy||chosen.some(s=>s.id===x.id)||chosen.length>=25} onClick={()=>C([...chosen,x])}>＋</button>}</div>)}
+ {items.filter(x=>x.title.toLowerCase().includes(query.toLowerCase())).map((x,i)=><div className={'track'+(playedIds.has(x.id)?' is-played-track':'')} key={x.id+i}><span>{x.title}<small>{formatDuration(x.duration)}{x.embeddable===false&&<em className="no-embed-tag"> · 🔒 Bloquea embed</em>}{playedIds.has(x.id)&&<em className="played-tag"> · ✓ Tocada</em>}</small></span>{mode==='manual'?<><button onClick={()=>addToDeck('A',{...x})}>{deckA?'Cola A':'Cargar A'}</button><button onClick={()=>addToDeck('B',{...x})}>{deckB?'Cola B':'Cargar B'}</button></>:<button title={chosen.length>=25?'Máximo 25 canciones por mezcla':'Añadir a la mezcla'} disabled={busy||chosen.some(s=>s.id===x.id)||chosen.length>=25} onClick={()=>C([...chosen,x])}>＋</button>}</div>)}
  </aside>;
  const automaticTimeline=<section className="timeline"><div className="section-title">ORDEN DE LAS FUENTES {chosen.length>0&&<span>{chosen.length}/25 seleccionadas</span>}</div><p>Usa ＋ junto a las canciones para agregarlas aquí. Máximo 25 canciones por mezcla; duración final hasta 10 minutos.</p>
  {chosen.map((x,i)=><div className="track" key={x.id}><span>{i+1}. {x.title}</span><button disabled={busy||!i} onClick={()=>move(i,-1)}>↑</button><button disabled={busy||i===chosen.length-1} onClick={()=>move(i,1)}>↓</button><button disabled={busy} onClick={()=>C(chosen.filter(s=>s.id!==x.id))}>Quitar</button></div>)}

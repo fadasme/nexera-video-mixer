@@ -58,15 +58,18 @@ def _api_list_playlist(url: str) -> list[dict]:
         if not page_token:
             break
 
-    # PlaylistItems does not include duration. Fetch it in batches while retaining
-    # the list's original order and skipping videos unavailable to the API.
+    # PlaylistItems does not include duration or embeddable status. Fetch both in
+    # batches while retaining the list's original order.
     for start in range(0, len(items), 50):
         batch = items[start:start + 50]
-        details = _youtube_api("videos", {"part": "contentDetails", "id": ",".join(item["id"] for item in batch)})
-        durations = {entry["id"]: entry.get("contentDetails", {}).get("duration")
-                     for entry in details.get("items", [])}
+        details = _youtube_api("videos", {"part": "contentDetails,status", "id": ",".join(item["id"] for item in batch)})
+        by_id = {entry["id"]: entry for entry in details.get("items", [])}
         for item in batch:
-            item["duration"] = _duration_seconds(durations.get(item["id"]))
+            entry = by_id.get(item["id"], {})
+            item["duration"] = _duration_seconds(entry.get("contentDetails", {}).get("duration"))
+            status = entry.get("status", {})
+            if "embeddable" in status:
+                item["embeddable"] = bool(status["embeddable"])
     return items
 
 def _duration_seconds(value: str | None) -> int | None:

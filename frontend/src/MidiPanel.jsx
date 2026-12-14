@@ -40,6 +40,7 @@ export default function MidiPanel({onAction,onCrossfader,onDeckVolume,onUnsuppor
          if(id==='crossfader'&&kind===176){crossRef.current(e.data[2]/127);continue;}
          if((id==='volumeA'||id==='volumeB')&&kind===176){if(e.data[2]===0)deckVolumeRef.current?.(id==='volumeA'?'A':'B',0.04);else if(e.data[2]===127)deckVolumeRef.current?.(id==='volumeA'?'A':'B',-0.04);continue;}
          if((id==='pitchA'||id==='pitchBfader')&&kind===224){const raw=(e.data[2]<<7)|e.data[1];actionRef.current(id,Math.round(raw*127/16383));continue;}
+         if(id==='filter'&&kind===176){actionRef.current(id,e.data[2]);continue;}
          if((id.startsWith('jog')||id.startsWith('pitch')||id.startsWith('volume'))&&kind===176){actionRef.current(id,e.data[2]);continue;}
          if(kind===128||(kind===144&&e.data[2]===0)||kind===176)continue;
          const implemented=['playA','cueA','playB','cueB','crossfader','stopA','stopB','backA','backB','forwardA','forwardB','beatBackA','beatBackB','beatForwardA','beatForwardB','jogA','jogB','pitchA','pitchBfader','pitchBendA','pitchBendB','volumeUpA','volumeDownA','volumeUpB','volumeDownB',...Array.from({length:8},(_,i)=>`hotcue${i+1}A`),...Array.from({length:8},(_,i)=>`hotcue${i+1}B`),'loopInA','loopOutA','loopInB','loopOutB','deleteCueA','deleteCueB'];
