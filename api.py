@@ -10,6 +10,7 @@ from config.settings import OUTPUT_DIR
 from pathlib import Path
 from services.deck_media import request_audio, states, lock, CACHE
 from services import auth
+import logging
 import os
 VideoId = Annotated[str, Field(pattern=r'^[A-Za-z0-9_-]{11}$')]
 
@@ -19,8 +20,19 @@ class RenderRequest(BaseModel):
     duration: float = Field(default=60, ge=1, le=600)
     aspect: Literal['16:9', '9:16', '1:1'] = '16:9'
 
+_cors_origins = [
+    origin.strip()
+    for origin in os.environ.get("NEXERA_CORS_ORIGINS", "http://localhost:5173").split(",")
+    if origin.strip()
+]
 app = FastAPI(title="Nexera Video Mixer API")
-app.add_middleware(CORSMiddleware, allow_origins=["http://localhost:5173"], allow_methods=["*"], allow_headers=["*"])
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=_cors_origins,
+    allow_credentials=True,
+    allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=["Content-Type"],
+)
 
 class PlaylistRequest(BaseModel):
     url: HttpUrl
@@ -32,6 +44,27 @@ class LoginRequest(BaseModel):
 class CreateUserRequest(BaseModel):
     username: str = Field(min_length=3, max_length=40)
     password: str = Field(min_length=12, max_length=256)
+    role: Literal["user", "admin"] = "user"
+
+class UpdateUserStatusRequest(BaseModel):
+    active: bool | None = None
+    role: Literal["user", "admin"] | None = None
+
+class ResetPasswordRequest(BaseModel):
+    password: str = Field(min_length=12, max_length=256)
+
+def _client_ip(request: Request) -> str:
+    if os.environ.get("NEXERA_TRUST_PROXY", "false").lower() in {"1", "true", "yes"}:
+        headers = getattr(request, "headers", None) or {}
+        forwarded = headers.get("x-forwarded-for") or headers.get("X-Forwarded-For")
+        if forwarded:
+            first = forwarded.split(",")[0].strip()
+            if first:
+                return first
+        real_ip = headers.get("x-real-ip") or headers.get("X-Real-IP")
+        if real_ip:
+            return real_ip.strip()
+    return request.client.host if request.client else "unknown"
 
 def authenticated_user(request: Request) -> dict:
     user = auth.user_for_session(request.cookies.get(auth.SESSION_COOKIE))
@@ -49,7 +82,7 @@ def health(): return {"status": "ok"}
 
 @app.post("/api/auth/login")
 def login(request: Request, response: Response, credentials: LoginRequest):
-    ip = request.client.host if request.client else "unknown"
+    ip = _client_ip(request)
     if auth.login_is_limited(ip):
         raise HTTPException(429, "Demasiados intentos. Espera 15 minutos antes de volver a probar.")
     user = auth.authenticate(credentials.username, credentials.password)
@@ -82,10 +115,52 @@ def users(_: dict = Depends(administrator)):
 @app.post("/api/admin/users", status_code=201)
 def create_user(request: CreateUserRequest, _: dict = Depends(administrator)):
     try:
-        user = auth.create_user(request.username, request.password, "user")
+        user = auth.create_user(request.username, request.password, request.role)
     except ValueError as exc:
         raise HTTPException(409, str(exc)) from exc
     return {"user": user}
+
+@app.patch("/api/admin/users/{user_id}")
+def update_user_status(user_id: int, payload: UpdateUserStatusRequest, admin: dict = Depends(administrator)):
+    if payload.active is None and payload.role is None:
+        raise HTTPException(400, "Debes indicar un cambio de estado o de rol")
+    if user_id == admin["id"] and payload.active is False:
+        raise HTTPException(400, "No puedes desactivar tu propia cuenta")
+    if user_id == admin["id"] and payload.role == "user":
+        raise HTTPException(400, "No puedes quitarte el rol de administrador")
+    try:
+        user = None
+        if payload.role is not None:
+            user = auth.set_user_role(user_id, payload.role)
+        if payload.active is not None:
+            user = auth.set_user_active(user_id, payload.active)
+    except LookupError as exc:
+        raise HTTPException(404, str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    return {"user": user}
+
+@app.post("/api/admin/users/{user_id}/password")
+def reset_user_password(user_id: int, payload: ResetPasswordRequest, _: dict = Depends(administrator)):
+    try:
+        user = auth.reset_user_password(user_id, payload.password)
+    except LookupError as exc:
+        raise HTTPException(404, str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    return {"user": user}
+
+@app.delete("/api/admin/users/{user_id}")
+def delete_user(user_id: int, admin: dict = Depends(administrator)):
+    if user_id == admin["id"]:
+        raise HTTPException(400, "No puedes eliminar tu propia cuenta")
+    try:
+        auth.delete_user(user_id)
+    except LookupError as exc:
+        raise HTTPException(404, str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    return {"status": "ok"}
 
 @app.post('/api/decks/{video_id}')
 def prepare_deck(video_id: VideoId, _: dict = Depends(authenticated_user)):
@@ -107,16 +182,17 @@ def deck_audio(video_id: VideoId, _: dict = Depends(authenticated_user)):
     return FileResponse(path, media_type='video/mp4')
 
 @app.post('/api/renders', status_code=202)
-def create_render(request: RenderRequest, _: dict = Depends(authenticated_user)):
+def create_render(request: RenderRequest, user: dict = Depends(authenticated_user)):
     if any(j['status'] in ('queued', 'running') for j in jobs.values()):
         raise HTTPException(409, 'Ya hay una mezcla en proceso')
-    return submit(request.ids, request.duration, request.aspect)
+    return submit(request.ids, request.duration, request.aspect, user_id=user["id"])
 
 @app.get('/api/renders/{job_id}')
-def render_status(job_id: str, _: dict = Depends(authenticated_user)):
-    if job_id not in jobs:
+def render_status(job_id: str, user: dict = Depends(authenticated_user)):
+    job = jobs.get(job_id)
+    if not job or (job.get('user_id') is not None and job['user_id'] != user['id'] and user['role'] != 'admin'):
         raise HTTPException(404, 'Trabajo no encontrado; pudo reiniciarse el servidor')
-    return dict(jobs[job_id])
+    return {k: v for k, v in job.items() if k != 'user_id'}
 
 @app.get('/api/renders/{job_id}/video')
 def render_video(job_id: str, user: dict = Depends(authenticated_user)):
@@ -127,5 +203,10 @@ def render_video(job_id: str, user: dict = Depends(authenticated_user)):
 
 @app.post("/api/youtube/playlist")
 def playlist(request: PlaylistRequest, _: dict = Depends(authenticated_user)):
-    try: return {"items": list_playlist(str(request.url))}
-    except Exception as exc: raise HTTPException(422, f"No se pudo leer la playlist: {exc}") from exc
+    try:
+        return {"items": list_playlist(str(request.url))}
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    except Exception as exc:
+        logging.exception("Playlist load failed")
+        raise HTTPException(422, "No se pudo leer la playlist. Verifica que sea pública y vuelve a intentar.") from exc

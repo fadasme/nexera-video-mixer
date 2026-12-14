@@ -25,3 +25,18 @@ def test_download_failure_is_visible(tmp_path):
     with patch.object(deck_media,'CACHE',tmp_path), patch.object(deck_media.yt_dlp,'YoutubeDL',side_effect=RuntimeError('Sin conexión')):
         deck_media.prepare('kyzIQKuSqBs')
         assert deck_media.states['kyzIQKuSqBs']=={'status':'failed','message':'Sin conexión'}
+
+
+def test_prune_cache_removes_oldest_files(tmp_path, monkeypatch):
+    import os
+    old_file = tmp_path / 'aaaaaaaaaaa.mp4'
+    new_file = tmp_path / 'bbbbbbbbbbb.mp4'
+    old_file.write_bytes(b'x' * (700 * 1024))
+    new_file.write_bytes(b'y' * (700 * 1024))
+    os.utime(old_file, (1000, 1000))
+    os.utime(new_file, (2000, 2000))
+    monkeypatch.setenv('NEXERA_DECK_CACHE_MAX_MB', '1')
+    with patch.object(deck_media, 'CACHE', tmp_path):
+        deck_media._prune_cache(keep='bbbbbbbbbbb.mp4')
+    assert not old_file.exists()
+    assert new_file.exists()

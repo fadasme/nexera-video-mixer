@@ -2,10 +2,11 @@ import React,{useEffect,useRef,useState} from 'react';
 import './external-display.css';
 import YoutubePlayer from './YoutubePlayer';
 
-function OutputDeck({deck,label,transitioning}){
+function OutputDeck({deck,label,active,transitioning}){
   const video=useRef(null),youtube=useRef(null);
   function syncYoutube(player=youtube.current){
     if(!player)return;
+    if(!active){if(!player.paused)player.pause();return}
     if(Number.isFinite(deck.position)&&Math.abs(player.currentTime-deck.position)>1.2){try{player.currentTime=deck.position}catch{}}
     if(deck.playing&&player.paused)player.play().catch(()=>{});else if(!deck.playing&&!player.paused)player.pause();
   }
@@ -13,14 +14,15 @@ function OutputDeck({deck,label,transitioning}){
     if(deck.provider==='youtube'){syncYoutube();return}
     const node=video.current;
     if(!node||!deck.src||!node.readyState)return;
+    if(!active){node.pause();return}
     if(Number.isFinite(deck.position)&&Math.abs(node.currentTime-deck.position)>0.8){
       try{node.currentTime=deck.position}catch{}
     }
     if(deck.playing)node.play().catch(()=>{});else node.pause();
-  },[deck.src,deck.provider,deck.position,deck.playing]);
+  },[deck.src,deck.provider,deck.position,deck.playing,active]);
   const isYoutube=deck.provider==='youtube'&&Boolean(deck.videoId);
-  return <div className={'output-deck '+(isYoutube?'output-deck-youtube ':'')+(transitioning?'is-transitioning':'')}>
-    {isYoutube?<><YoutubePlayer key={deck.videoId} ref={youtube} videoId={deck.videoId} title={deck.title} muted autoplay={deck.playing} onReady={()=>syncYoutube()} className="output-youtube-player"/><span className="output-label-youtube">{label} · {deck.title}</span></>:deck.src?<video ref={video} src={deck.src} muted playsInline autoPlay onLoadedMetadata={()=>{if(video.current&&Number.isFinite(deck.position))video.current.currentTime=deck.position;if(deck.playing)video.current?.play().catch(()=>{});}}/>:<div className="output-empty">{label}<small>Sin pista cargada</small></div>}
+  return <div aria-hidden={!active} className={'output-deck '+(active?'is-active ':'is-hidden ')+(isYoutube?'output-deck-youtube ':'')+(transitioning?'is-transitioning':'')}>
+    {isYoutube?<><YoutubePlayer key={deck.videoId} ref={youtube} videoId={deck.videoId} title={deck.title} muted autoplay={active&&deck.playing} onReady={()=>syncYoutube()} className="output-youtube-player"/><span className="output-label-youtube">{label} · {deck.title}</span></>:deck.src?<video ref={video} src={deck.src} muted playsInline autoPlay={active} onLoadedMetadata={()=>{if(video.current&&Number.isFinite(deck.position))video.current.currentTime=deck.position;if(active&&deck.playing)video.current?.play().catch(()=>{});}}/>:<div className="output-empty">{label}<small>Sin pista cargada</small></div>}
     {!isYoutube&&<span className="output-label">{label}{deck.title&&` · ${deck.title}`}</span>}
   </div>
 }
@@ -44,8 +46,9 @@ export default function ExternalDisplay(){
   const preferred=mix>=0.5?'B':'A';
   const playingDeck=decks.A?.playing&&!decks.B?.playing?'A':decks.B?.playing&&!decks.A?.playing?'B':preferred;
   const hasSource=deck=>Boolean(deck?.src||deck?.videoId);
-  const activeDeck=hasSource(decks[playingDeck])?decks[playingDeck]:(decks[playingDeck==='A'?'B':'A']||{});
-  const activeLabel=playingDeck==='B'?'DECK B':'DECK A';
+  const activeId=hasSource(decks[playingDeck])?playingDeck:(playingDeck==='A'?'B':'A');
+  const activeDeck=decks[activeId]||{};
+  const activeLabel=activeId==='B'?'DECK B':'DECK A';
   useEffect(()=>{
     if(renderSrc||!(activeDeck?.src||activeDeck?.videoId))return;
     const identity=`${activeLabel}:${activeDeck.videoId||activeDeck.src}`;
@@ -59,7 +62,7 @@ export default function ExternalDisplay(){
     <header><div className="brand">✦ NEXERA · SALIDA EXTERNA</div><span>{renderSrc?'MEZCLA GENERADA':'PROGRAMA EN VIVO'}</span><button onClick={fullscreen}>PANTALLA COMPLETA</button></header>
     <section className="external-stage">
       {renderSrc?<video key={renderSrc} className="render-output" src={renderSrc} controls autoPlay playsInline/>:<>
-        {hasSource(activeDeck)&&<OutputDeck key={activeDeck.videoId||activeDeck.src} deck={activeDeck} label={activeLabel} transitioning={transitioning}/>}
+        {['A','B'].map(id=>hasSource(decks[id])&&<OutputDeck key={id} deck={decks[id]} label={`DECK ${id}`} active={activeId===id} transitioning={activeId===id&&transitioning}/>)}
         {!hasSource(decks.A)&&!hasSource(decks.B)&&<div className="output-help">Carga una pista en Deck A o B para verla aquí.<small>Arrastra esta ventana a la pantalla externa y pulsa Pantalla completa.</small></div>}
       </>}
     </section>

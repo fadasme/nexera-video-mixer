@@ -28,10 +28,11 @@ def run_job(job_id, ids, duration, aspect):
                        duration=probe(result)['duration'])
     except Exception as exc:
         logging.exception('Render %s failed', job_id)
-        job.update(status='failed', message=str(exc))
+        safe_message = str(exc) if isinstance(exc, ValueError) else 'No se pudo generar la mezcla. Intenta con otros videos.'
+        job.update(status='failed', message=safe_message)
 
-def submit(ids, duration, aspect):
+def submit(ids, duration, aspect, user_id=None):
     job_id = str(uuid4())
-    jobs[job_id] = {'id': job_id, 'status': 'queued', 'message': 'En cola'}
+    jobs[job_id] = {'id': job_id, 'status': 'queued', 'message': 'En cola', 'user_id': user_id}
     executor.submit(run_job, job_id, ids, duration, aspect)
-    return dict(jobs[job_id])
+    return {k: v for k, v in jobs[job_id].items() if k != 'user_id'}

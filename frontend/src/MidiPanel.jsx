@@ -9,6 +9,7 @@ const midiKey=e=>{const kind=e.data[0]&240;return `${kind}:${kind===224?'*':e.da
 
 export default function MidiPanel({onAction,onCrossfader,onDeckVolume,onUnsupported}){
  const [status,setStatus]=useState('MIDI no conectado');
+ const [expanded,setExpanded]=useState(false);
  const [devices,setDevices]=useState([]),[access,setAccess]=useState(null),[learn,setLearn]=useState(null),[map,setMap]=useState(()=>{try{const saved=JSON.parse(localStorage.getItem('nexera-denon-midi-map')||'{}');for(const id of ['pitchA','pitchBfader'])if(/^224:\d+:\d+$/.test(saved[id]||''))saved[id]=saved[id].replace(/^224:\d+:/,'224:*:');return saved}catch{return {}}});
  const learnRef=useRef(null),mapRef=useRef({}),actionRef=useRef(onAction),crossRef=useRef(onCrossfader),deckVolumeRef=useRef(onDeckVolume),unsupportedRef=useRef(onUnsupported);
  useEffect(()=>{learnRef.current=learn},[learn]);
@@ -41,7 +42,7 @@ export default function MidiPanel({onAction,onCrossfader,onDeckVolume,onUnsuppor
          if((id==='pitchA'||id==='pitchBfader')&&kind===224){const raw=(e.data[2]<<7)|e.data[1];actionRef.current(id,Math.round(raw*127/16383));continue;}
          if((id.startsWith('jog')||id.startsWith('pitch')||id.startsWith('volume'))&&kind===176){actionRef.current(id,e.data[2]);continue;}
          if(kind===128||(kind===144&&e.data[2]===0)||kind===176)continue;
-         const implemented=['playA','cueA','playB','cueB','crossfader','stopA','stopB','backA','backB','forwardA','forwardB','jogA','jogB','pitchA','pitchBfader','pitchBendA','pitchBendB','volumeUpA','volumeDownA','volumeUpB','volumeDownB',...Array.from({length:8},(_,i)=>`hotcue${i+1}A`),...Array.from({length:8},(_,i)=>`hotcue${i+1}B`),'loopInA','loopOutA','loopInB','loopOutB','deleteCueA','deleteCueB'];
+         const implemented=['playA','cueA','playB','cueB','crossfader','stopA','stopB','backA','backB','forwardA','forwardB','beatBackA','beatBackB','beatForwardA','beatForwardB','jogA','jogB','pitchA','pitchBfader','pitchBendA','pitchBendB','volumeUpA','volumeDownA','volumeUpB','volumeDownB',...Array.from({length:8},(_,i)=>`hotcue${i+1}A`),...Array.from({length:8},(_,i)=>`hotcue${i+1}B`),'loopInA','loopOutA','loopInB','loopOutB','deleteCueA','deleteCueB'];
          if(implemented.includes(id))actionRef.current(id,e.data[2]);
          else unsupportedRef.current(id);
        }
@@ -57,13 +58,21 @@ export default function MidiPanel({onAction,onCrossfader,onDeckVolume,onUnsuppor
      const midi=await navigator.requestMIDIAccess();setAccess(midi);
    }catch(e){setStatus(e.name==='NotAllowedError'?'Chrome bloqueó el acceso MIDI. Permite dispositivos MIDI en los permisos del sitio.':e.message)}
  }
- return <div className="midi-panel">
-   <button onClick={connect}>{access?'ACTUALIZAR DISPOSITIVOS MIDI':'CONECTAR DENON / MIDI'}</button>
-   <span role="status">{status}{devices.length>0&&`: ${devices.join(', ')}`}</span>
-   {['Deck A','Deck B','Navegación','Mezcla','FX'].map(group=><details className="midi-group" key={group}><summary>{group}</summary><div className="midi-bindings">{bindings.filter(x=>x[2]===group).map(([id,label])=><button key={id} className={learn===id?'learning':''} onClick={()=>{
-     if(!access){setStatus('Pulsa primero Conectar Denon / MIDI');return}
-     learnRef.current=id;setLearn(id);setStatus(`Ahora pulsa el control físico para ${label}`);
-   }}>{learn===id?'PULSA EL DENON…':label}{map[id]?' ✓':''}</button>)}</div></details>)}
-   {Object.keys(map).length>0&&<button onClick={()=>{setMap({});setStatus('Asignaciones borradas')}}>BORRAR ASIGNACIONES</button>}
+ const mappedCount=Object.keys(map).length;
+ return <div className={'midi-panel'+(expanded?' is-expanded':'')+(devices.length>0?' is-connected':'')}>
+   <div className="midi-bar">
+     <button className="midi-connect-btn" onClick={connect}>{access?'↻ Actualizar MIDI':'🎛 Conectar Denon / MIDI'}</button>
+     <span className="midi-status" role="status"><i className="midi-dot" aria-hidden="true"/>{status}{devices.length>0&&`: ${devices.join(', ')}`}</span>
+     <button type="button" className={'midi-toggle-btn'+(expanded?' active':'')} aria-expanded={expanded} onClick={()=>setExpanded(v=>!v)}>{expanded?'Ocultar mapeo MIDI ▲':`Mapeo MIDI${mappedCount?` (${mappedCount})`:''} ▾`}</button>
+   </div>
+   {expanded&&<div className="midi-drawer">
+     <div className="midi-groups">
+       {['Deck A','Deck B','Navegación','Mezcla','FX'].map(group=><details className="midi-group" key={group}><summary>{group}</summary><div className="midi-bindings">{bindings.filter(x=>x[2]===group).map(([id,label])=><button key={id} className={learn===id?'learning':map[id]?'mapped':''} onClick={()=>{
+         if(!access){setStatus('Pulsa primero Conectar Denon / MIDI');return}
+         learnRef.current=id;setLearn(id);setStatus(`Ahora pulsa el control físico para ${label}`);
+       }}>{learn===id?'PULSA EL DENON…':label}{map[id]?' ✓':''}</button>)}</div></details>)}
+     </div>
+     {mappedCount>0&&<button className="midi-clear-btn" onClick={()=>{setMap({});setStatus('Asignaciones borradas')}}>Borrar asignaciones</button>}
+   </div>}
  </div>;
 }

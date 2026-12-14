@@ -5,6 +5,7 @@ from tempfile import TemporaryDirectory
 from threading import Lock
 import logging
 import json
+import os
 import subprocess
 import yt_dlp
 from config.settings import MEDIA_DIR
@@ -72,12 +73,45 @@ def prepare(video_id):
             if result.returncode:
                 raise RuntimeError('No se pudo convertir el video para el navegador')
             (Path(temp)/'ready.mp4').replace(CACHE/f'{video_id}.mp4')
+            _prune_cache(keep=f'{video_id}.mp4')
         with lock:
             states[video_id] = {'status': 'ready', 'message': 'Video listo'}
     except Exception as exc:
         logging.exception('Deck audio failed: %s', video_id)
         with lock:
             states[video_id] = {'status': 'failed', 'message': str(exc)}
+
+def _prune_cache(keep: str | None = None) -> None:
+    try:
+        max_mb = int(os.environ.get('NEXERA_DECK_CACHE_MAX_MB', '2048'))
+    except ValueError:
+        max_mb = 2048
+    if max_mb <= 0 or not CACHE.is_dir():
+        return
+    limit = max_mb * 1024 * 1024
+    files = []
+    total = 0
+    for path in CACHE.glob('*.mp4'):
+        try:
+            stat = path.stat()
+        except OSError:
+            continue
+        total += stat.st_size
+        files.append((stat.st_mtime, stat.st_size, path))
+    if total <= limit:
+        return
+    files.sort(key=lambda entry: entry[0])
+    for _, size, path in files:
+        if total <= limit:
+            break
+        if keep and path.name == keep:
+            continue
+        try:
+            path.unlink()
+            total -= size
+        except OSError:
+            pass
+
 
 def request_audio(video_id):
     with lock:

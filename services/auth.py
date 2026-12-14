@@ -197,6 +197,84 @@ def clear_login_failures(ip: str) -> None:
 
 def list_users() -> list[dict]:
     init_db()
+    now = int(time.time())
     with _db() as db:
-        rows = db.execute("SELECT id, username, role, active, created_at FROM users ORDER BY username COLLATE NOCASE").fetchall()
+        rows = db.execute("""
+            SELECT users.id, users.username, users.role, users.active, users.created_at,
+                   (SELECT COUNT(*) FROM sessions WHERE sessions.user_id = users.id AND sessions.expires_at > ?) AS active_sessions
+            FROM users
+            ORDER BY users.username COLLATE NOCASE
+        """, (now,)).fetchall()
     return [dict(row) for row in rows]
+
+
+def _ensure_other_active_admin(db: sqlite3.Connection, user_id: int) -> None:
+    other_admins = db.execute(
+        "SELECT COUNT(*) FROM users WHERE role = 'admin' AND active = 1 AND id != ?",
+        (user_id,),
+    ).fetchone()[0]
+    if other_admins == 0:
+        raise ValueError("Debe quedar al menos un administrador activo")
+
+
+def set_user_active(user_id: int, active: bool) -> dict:
+    init_db()
+    with _db() as db:
+        row = db.execute("SELECT id, username, role, active, created_at FROM users WHERE id = ?", (user_id,)).fetchone()
+        if not row:
+            raise LookupError("Usuario no encontrado")
+        if not active and row["role"] == "admin" and row["active"]:
+            _ensure_other_active_admin(db, user_id)
+        db.execute("UPDATE users SET active = ? WHERE id = ?", (1 if active else 0, user_id))
+        if not active:
+            db.execute("DELETE FROM sessions WHERE user_id = ?", (user_id,))
+        updated = db.execute(
+            "SELECT id, username, role, active, created_at FROM users WHERE id = ?",
+            (user_id,),
+        ).fetchone()
+    return dict(updated)
+
+
+def set_user_role(user_id: int, role: str) -> dict:
+    if role not in {"admin", "user"}:
+        raise ValueError("Rol inválido")
+    init_db()
+    with _db() as db:
+        row = db.execute("SELECT id, username, role, active, created_at FROM users WHERE id = ?", (user_id,)).fetchone()
+        if not row:
+            raise LookupError("Usuario no encontrado")
+        if role != "admin" and row["role"] == "admin" and row["active"]:
+            _ensure_other_active_admin(db, user_id)
+        db.execute("UPDATE users SET role = ? WHERE id = ?", (role, user_id))
+        updated = db.execute(
+            "SELECT id, username, role, active, created_at FROM users WHERE id = ?",
+            (user_id,),
+        ).fetchone()
+    return dict(updated)
+
+
+def reset_user_password(user_id: int, password: str) -> dict:
+    password_hash = _password_hash(password)
+    init_db()
+    with _db() as db:
+        row = db.execute("SELECT id, username, role, active, created_at FROM users WHERE id = ?", (user_id,)).fetchone()
+        if not row:
+            raise LookupError("Usuario no encontrado")
+        db.execute("UPDATE users SET password_hash = ? WHERE id = ?", (password_hash, user_id))
+        db.execute("DELETE FROM sessions WHERE user_id = ?", (user_id,))
+        updated = db.execute(
+            "SELECT id, username, role, active, created_at FROM users WHERE id = ?",
+            (user_id,),
+        ).fetchone()
+    return dict(updated)
+
+
+def delete_user(user_id: int) -> None:
+    init_db()
+    with _db() as db:
+        row = db.execute("SELECT id, role, active FROM users WHERE id = ?", (user_id,)).fetchone()
+        if not row:
+            raise LookupError("Usuario no encontrado")
+        if row["role"] == "admin" and row["active"]:
+            _ensure_other_active_admin(db, user_id)
+        db.execute("DELETE FROM users WHERE id = ?", (user_id,))
