@@ -14,13 +14,21 @@ def _has_filter(name):
 def _postprocess(source, output, target, aspect, title=None, watermark=None, music=None):
     width, height = FORMATS[aspect]
     video = f"scale={width}:{height}:force_original_aspect_ratio=decrease,pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,format=yuv420p"
-    # Some FFmpeg distributions omit libfreetype/drawtext; keep rendering usable.
+    # Some FFmpeg distributions omit libfreetype/drawtext; keep rendering usable on Linux and macOS.
+    font = None
     if (title or watermark) and _has_filter("drawtext"):
-        font = "/System/Library/Fonts/Helvetica.ttc"
-    if title and _has_filter("drawtext"):
+        for candidate in (
+            "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+            "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
+            "/System/Library/Fonts/Helvetica.ttc",
+        ):
+            if Path(candidate).is_file():
+                font = candidate
+                break
+    if title and font:
         safe_title = title.replace("'", "\\'").replace(":", "\\:")
         video += f",drawtext=fontfile={font}:text='{safe_title}':fontcolor=white:fontsize={max(28, width//28)}:x=(w-text_w)/2:y=h-text_h-80:box=1:boxcolor=black@0.45:boxborderw=16"
-    if watermark and _has_filter("drawtext"):
+    if watermark and font:
         safe_watermark = watermark.replace("'", "\\'").replace(":", "\\:")
         video += f",drawtext=fontfile={font}:text='{safe_watermark}':fontcolor=white@0.8:fontsize={max(18, width//60)}:x=w-text_w-35:y=30"
     # Fade-in/out provides a verified, lightweight transition at clip boundaries.
